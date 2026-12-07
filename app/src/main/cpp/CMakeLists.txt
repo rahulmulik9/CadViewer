@@ -30,9 +30,10 @@ foreach(lib ${OCCT_LIBS})
             IMPORTED_LOCATION "${OCCT_ROOT}/lib/lib${lib}.so")
 endforeach()
 
-# Our own C++ code (same as the template)
+# Our own C++ code
 add_library(${CMAKE_PROJECT_NAME} SHARED
-        native-lib.cpp)
+        native-lib.cpp
+        OcctViewer.cpp)          # ADDED
 
 # Where OCCT's header files (.hxx) are
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
@@ -41,5 +42,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
 # Link our code with OCCT and Android system libraries
 target_link_libraries(${CMAKE_PROJECT_NAME}
         ${OCCT_LIBS}
+        EGL                      # ADDED: Android's OpenGL context library
+        GLESv3                   # ADDED: OpenGL ES 3
         android
         log)
