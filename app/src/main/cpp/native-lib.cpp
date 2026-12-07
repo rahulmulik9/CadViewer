@@ -72,3 +72,11 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_rahul_cadviewer_OcctView_nativeFitAll(JNIEnv*, jclass) {
     viewer().fitAll();
 }
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_rahul_cadviewer_OcctView_nativeLoadFile(JNIEnv* env, jclass, jstring jpath) {
+    const char* path = env->GetStringUTFChars(jpath, nullptr);
+    std::string error = viewer().loadFile(path);
+    env->ReleaseStringUTFChars(jpath, path);
+    return env->NewStringUTF(error.c_str());   // "" = success
+}

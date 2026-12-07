@@ -1,10 +1,17 @@
 package com.rahul.cadviewer;
 
 import android.content.Context;
+import android.net.Uri;
 import android.opengl.GLSurfaceView;
 import android.util.AttributeSet;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
@@ -14,6 +21,12 @@ import javax.microedition.khronos.opengles.GL10;
  * Touch events are passed to OCCT's camera controller on the drawing thread.
  */
 public class OcctView extends GLSurfaceView {
+
+    /** Result of loadModel(), delivered on the UI thread. */
+    public interface LoadListener {
+        /** @param error "" on success, otherwise a message for the user */
+        void onLoaded(String error);
+    }
 
     private final GestureDetector gestureDetector;
 
@@ -108,6 +121,54 @@ public class OcctView extends GLSurfaceView {
         return super.performClick();
     }
 
+    /**
+     * Load a model picked by the user.
+     * Runs on the drawing thread (OCCT lives there): the 3D view pauses while
+     * loading, but the UI thread stays free, so the loading spinner keeps turning.
+     */
+    public void loadModel(Uri uri, String fileName, LoadListener listener) {
+        final Context appContext = getContext().getApplicationContext();
+        queueEvent(() -> {
+            String error;
+            try {
+                File file = copyToCache(appContext, uri, fileName);
+                error = nativeLoadFile(file.getAbsolutePath());
+            } catch (IOException e) {
+                error = "Cannot read file: " + e.getMessage();
+            }
+            final String result = error;
+            post(() -> listener.onLoaded(result));   // back to the UI thread
+            requestRender();
+        });
+    }
+
+    /**
+     * Android gives us a content:// link, not a file path. OCCT needs a real
+     * file, so copy it into the app's cache folder, keeping the extension
+     * (OCCT picks the reader from it).
+     */
+    private static File copyToCache(Context context, Uri uri, String fileName) throws IOException {
+        String ext = "";
+        int dot = fileName.lastIndexOf('.');
+        if (dot >= 0) {
+            ext = fileName.substring(dot);   // e.g. ".step"
+        }
+        File out = new File(context.getCacheDir(), "model" + ext);
+
+        try (InputStream in = context.getContentResolver().openInputStream(uri);
+             OutputStream os = new FileOutputStream(out)) {
+            if (in == null) {
+                throw new IOException("file cannot be opened");
+            }
+            byte[] buffer = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buffer)) > 0) {
+                os.write(buffer, 0, n);
+            }
+        }
+        return out;
+    }
+
     /** Called by Android on the drawing thread; forwards everything to C++. */
     private static class OcctRenderer implements GLSurfaceView.Renderer {
         private final GLSurfaceView view;
@@ -144,4 +205,5 @@ public class OcctView extends GLSurfaceView {
     private static native void nativeTouchMove(int id, float x, float y);
     private static native void nativeTouchUp(int id);
     private static native void nativeFitAll();
+    private static native String nativeLoadFile(String path);
 }
