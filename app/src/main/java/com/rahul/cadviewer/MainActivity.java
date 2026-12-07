@@ -23,9 +23,22 @@ public class MainActivity extends AppCompatActivity {
         binding = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
-        // Example of a call to a native method
+        // Show OCCT version + box volume (from native-lib.cpp)
         TextView tv = binding.sampleText;
         tv.setText(stringFromJNI());
+    }
+
+    // The 3D area must pause/resume together with the app
+    @Override
+    protected void onResume() {
+        super.onResume();
+        binding.occtView.onResume();
+    }
+
+    @Override
+    protected void onPause() {
+        binding.occtView.onPause();
+        super.onPause();
     }
 
     /**
