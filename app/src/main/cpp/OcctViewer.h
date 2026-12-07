@@ -1,7 +1,10 @@
 #pragma once
 
+#include <string>
+
 #include <AIS_InteractiveContext.hxx>
 #include <AIS_ViewController.hxx>
+#include <TDocStd_Document.hxx>
 #include <V3d_View.hxx>
 #include <V3d_Viewer.hxx>
 
@@ -29,13 +32,26 @@ public:
     // Zoom so the whole model fits the screen.
     void fitAll();
 
+    // Load a model file and show it instead of the current one.
+    // Returns "" on success, otherwise an error message for the user.
+    std::string loadFile(const std::string& path);
+
 private:
     // Step 4.3 test: show a 10 x 20 x 30 box (removed later when files load).
     void showTestBox();
 
+    // Readers (step 4.5: STEP; step 4.6 adds glTF/GLB, OBJ, WRL)
+    std::string loadStep(const std::string& path);
+
+    // Replace whatever is shown with the shapes of an XCAF document
+    void showDocument(const Handle(TDocStd_Document)& doc);
+
     Handle(V3d_Viewer)             myViewer;
     Handle(V3d_View)               myView;
     Handle(AIS_InteractiveContext) myContext;
+
+    // The loaded model (kept alive while it is displayed)
+    Handle(TDocStd_Document)       myDoc;
 
     // The EGL surface OCCT is currently drawing into (EGLSurface).
     // Android replaces it on rotation / resume, so we compare and re-attach.

@@ -8,6 +8,14 @@
 #include <Message_PrinterSystemLog.hxx>
 #include <OpenGl_GraphicDriver.hxx>
 #include <Quantity_Color.hxx>
+#include <STEPCAFControl_Reader.hxx>
+#include <XCAFApp_Application.hxx>
+#include <XCAFDoc_DocumentTool.hxx>
+#include <XCAFDoc_ShapeTool.hxx>
+#include <XCAFPrs_AISObject.hxx>
+
+#include <algorithm>
+#include <cctype>
 
 #include <EGL/egl.h>
 
@@ -162,6 +170,85 @@ void OcctViewer::fitAll() {
     if (myView.IsNull()) {
         return;
     }
+    myView->FitAll(0.1, false);
+    myView->Invalidate();
+}
+// ---------------------------------------------------------------
+// Loading files
+// ---------------------------------------------------------------
+
+std::string OcctViewer::loadFile(const std::string& path) {
+    if (myContext.IsNull()) {
+        return "Viewer is not ready yet";
+    }
+
+    // File type from the extension, lower case ("Part.STEP" -> "step")
+    std::string ext;
+    const size_t dot = path.find_last_of('.');
+    if (dot != std::string::npos) {
+        ext = path.substr(dot + 1);
+        std::transform(ext.begin(), ext.end(), ext.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    }
+
+    if (ext == "step" || ext == "stp") {
+        return loadStep(path);
+    }
+    return "Unsupported file type: ." + ext;
+}
+
+std::string OcctViewer::loadStep(const std::string& path) {
+    Message::SendInfo(TCollection_AsciiString("OcctViewer: reading STEP ") + path.c_str());
+
+    // 1. New empty XCAF document (holds shapes + colours + names + assembly tree)
+    Handle(XCAFApp_Application) app = XCAFApp_Application::GetApplication();
+    Handle(TDocStd_Document) doc;
+    app->NewDocument("BinXCAF", doc);
+
+    // 2. Read the STEP file into the document, with colours, names and layers
+    STEPCAFControl_Reader reader;
+    reader.SetColorMode(true);
+    reader.SetNameMode(true);
+    reader.SetLayerMode(true);
+
+    if (reader.ReadFile(path.c_str()) != IFSelect_RetDone) {
+        app->Close(doc);
+        return "Cannot read STEP file (file damaged or not STEP)";
+    }
+    if (!reader.Transfer(doc)) {
+        app->Close(doc);
+        return "STEP file contains no shapes that can be shown";
+    }
+
+    // 3. Show it
+    showDocument(doc);
+    Message::SendInfo("OcctViewer: STEP loaded");
+    return "";
+}
+
+void OcctViewer::showDocument(const Handle(TDocStd_Document)& doc) {
+    // Remove the previous model (or the test box) and free its document
+    myContext->RemoveAll(false);
+    if (!myDoc.IsNull()) {
+        XCAFApp_Application::GetApplication()->Close(myDoc);
+    }
+    myDoc = doc;
+
+    // One presentation per top-level shape ("free shape") of the document.
+    // XCAFPrs_AISObject reads colours from the document; OCCT turns the exact
+    // geometry into triangles automatically when it is shown shaded.
+    Handle(XCAFDoc_ShapeTool) shapeTool = XCAFDoc_DocumentTool::ShapeTool(doc->Main());
+    NCollection_Sequence<TDF_Label> freeShapes;
+    shapeTool->GetFreeShapes(freeShapes);
+
+    for (const TDF_Label& label : freeShapes) {
+        Handle(XCAFPrs_AISObject) object = new XCAFPrs_AISObject(label);
+        object->Attributes()->SetFaceBoundaryDraw(true);   // dark edges, like the test box
+        myContext->Display(object, AIS_Shaded, -1, false);
+    }
+
+    // Camera: isometric, fit the whole model
+    myView->SetProj(V3d_XposYnegZpos);
     myView->FitAll(0.1, false);
     myView->Invalidate();
 }
