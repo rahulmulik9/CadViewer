@@ -31,6 +31,7 @@ Java_com_rahul_cadviewer_MainActivity_stringFromJNI(
 // ---------------------------------------------------------------
 // 3D viewer: one viewer for the whole app.
 // Created once and never deleted, so it survives screen rotation.
+// All functions below run on the GLSurfaceView drawing thread.
 // ---------------------------------------------------------------
 static OcctViewer& viewer() {
     static OcctViewer* instance = new OcctViewer();
@@ -38,8 +39,8 @@ static OcctViewer& viewer() {
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_com_rahul_cadviewer_OcctView_nativeInit(JNIEnv*, jclass) {
-    return viewer().init() ? JNI_TRUE : JNI_FALSE;
+Java_com_rahul_cadviewer_OcctView_nativeInit(JNIEnv*, jclass, jfloat density) {
+    return viewer().init(density) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -47,7 +48,27 @@ Java_com_rahul_cadviewer_OcctView_nativeResize(JNIEnv*, jclass, jint width, jint
     viewer().resize(width, height);
 }
 
-extern "C" JNIEXPORT void JNICALL
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_rahul_cadviewer_OcctView_nativeRedraw(JNIEnv*, jclass) {
-    viewer().redraw();
+    return viewer().redraw() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_rahul_cadviewer_OcctView_nativeTouchDown(JNIEnv*, jclass, jint id, jfloat x, jfloat y) {
+    viewer().touchDown(id, x, y);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_rahul_cadviewer_OcctView_nativeTouchMove(JNIEnv*, jclass, jint id, jfloat x, jfloat y) {
+    viewer().touchMove(id, x, y);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_rahul_cadviewer_OcctView_nativeTouchUp(JNIEnv*, jclass, jint id) {
+    viewer().touchUp(id);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_rahul_cadviewer_OcctView_nativeFitAll(JNIEnv*, jclass) {
+    viewer().fitAll();
 }

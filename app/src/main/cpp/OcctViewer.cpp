@@ -11,13 +11,16 @@
 
 #include <EGL/egl.h>
 
-bool OcctViewer::init() {
+bool OcctViewer::init(float theDensity) {
     // Send OCCT messages to Logcat (tag "CadViewer"), once
     static bool isLogReady = false;
     if (!isLogReady) {
         Message::DefaultMessenger()->AddPrinter(new Message_PrinterSystemLog("CadViewer"));
         isLogReady = true;
     }
+
+    // Touch tolerances scale with screen density (bigger on high-dpi screens)
+    SetTouchToleranceScale(theDensity);
 
     // 1. Find the OpenGL ES context that GLSurfaceView made current on this thread
     EGLDisplay eglDisplay = eglGetCurrentDisplay();
@@ -129,8 +132,36 @@ void OcctViewer::resize(int width, int height) {
     myView->Invalidate();
 }
 
-void OcctViewer::redraw() {
-    if (!myView.IsNull()) {
-        myView->Redraw();
+bool OcctViewer::redraw() {
+    if (myView.IsNull()) {
+        return false;
     }
+    // GLSurfaceView gives us a fresh back buffer every frame, so always draw
+    // the full picture. FlushViewEvents applies the queued touch input to the
+    // camera and then redraws the (invalidated) view.
+    myView->Invalidate();
+    FlushViewEvents(myContext, myView, true);
+
+    // AIS_ViewController may ask for another frame (e.g. smooth animation)
+    return toAskNextFrame();
+}
+
+void OcctViewer::touchDown(int id, float x, float y) {
+    AddTouchPoint(static_cast<size_t>(id), NCollection_Vec2<double>(x, y));
+}
+
+void OcctViewer::touchMove(int id, float x, float y) {
+    UpdateTouchPoint(static_cast<size_t>(id), NCollection_Vec2<double>(x, y));
+}
+
+void OcctViewer::touchUp(int id) {
+    RemoveTouchPoint(static_cast<size_t>(id));
+}
+
+void OcctViewer::fitAll() {
+    if (myView.IsNull()) {
+        return;
+    }
+    myView->FitAll(0.1, false);
+    myView->Invalidate();
 }

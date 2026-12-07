@@ -3,14 +3,19 @@ package com.rahul.cadviewer;
 import android.content.Context;
 import android.opengl.GLSurfaceView;
 import android.util.AttributeSet;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 /**
  * The 3D drawing area. OCCT's viewer (C++) draws into it.
+ * Touch events are passed to OCCT's camera controller on the drawing thread.
  */
 public class OcctView extends GLSurfaceView {
+
+    private final GestureDetector gestureDetector;
 
     public OcctView(Context context) {
         this(context, null);
@@ -21,16 +26,101 @@ public class OcctView extends GLSurfaceView {
         setEGLContextClientVersion(3);            // OpenGL ES 3.0
         setEGLConfigChooser(8, 8, 8, 8, 24, 0);   // colour + 24-bit depth buffer
         setPreserveEGLContextOnPause(true);       // keep 3D state when paused
-        setRenderer(new OcctRenderer());
+
+        float density = getResources().getDisplayMetrics().density;
+        setRenderer(new OcctRenderer(this, density));
         setRenderMode(RENDERMODE_WHEN_DIRTY);     // redraw only when needed
+
+        // Double tap -> fit model to screen
+        gestureDetector = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onDoubleTap(MotionEvent e) {
+                queueEvent(OcctView::nativeFitAll);
+                requestRender();
+                return true;
+            }
+        });
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        gestureDetector.onTouchEvent(event);
+
+        // Copy the values now: Android reuses the MotionEvent object afterwards.
+        // queueEvent runs the code later on the drawing thread, where OCCT lives.
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_POINTER_DOWN: {
+                final int index = event.getActionIndex();
+                final int id = event.getPointerId(index);
+                final float x = event.getX(index);
+                final float y = event.getY(index);
+                queueEvent(() -> nativeTouchDown(id, x, y));
+                break;
+            }
+            case MotionEvent.ACTION_MOVE: {
+                final int count = event.getPointerCount();
+                final int[] ids = new int[count];
+                final float[] xs = new float[count];
+                final float[] ys = new float[count];
+                for (int i = 0; i < count; i++) {
+                    ids[i] = event.getPointerId(i);
+                    xs[i] = event.getX(i);
+                    ys[i] = event.getY(i);
+                }
+                queueEvent(() -> {
+                    for (int i = 0; i < count; i++) {
+                        nativeTouchMove(ids[i], xs[i], ys[i]);
+                    }
+                });
+                break;
+            }
+            case MotionEvent.ACTION_UP:
+                performClick();   // accessibility: a full tap counts as a click
+                // fall through
+            case MotionEvent.ACTION_POINTER_UP: {
+                final int id = event.getPointerId(event.getActionIndex());
+                queueEvent(() -> nativeTouchUp(id));
+                break;
+            }
+            case MotionEvent.ACTION_CANCEL: {
+                final int count = event.getPointerCount();
+                final int[] ids = new int[count];
+                for (int i = 0; i < count; i++) {
+                    ids[i] = event.getPointerId(i);
+                }
+                queueEvent(() -> {
+                    for (int id : ids) {
+                        nativeTouchUp(id);
+                    }
+                });
+                break;
+            }
+            default:
+                break;
+        }
+        requestRender();
+        return true;
+    }
+
+    @Override
+    public boolean performClick() {
+        return super.performClick();
     }
 
     /** Called by Android on the drawing thread; forwards everything to C++. */
     private static class OcctRenderer implements GLSurfaceView.Renderer {
+        private final GLSurfaceView view;
+        private final float density;
+
+        OcctRenderer(GLSurfaceView view, float density) {
+            this.view = view;
+            this.density = density;
+        }
 
         @Override
         public void onSurfaceCreated(GL10 unused, EGLConfig config) {
-            nativeInit();
+            nativeInit(density);
         }
 
         @Override
@@ -40,12 +130,18 @@ public class OcctView extends GLSurfaceView {
 
         @Override
         public void onDrawFrame(GL10 unused) {
-            nativeRedraw();
+            if (nativeRedraw()) {
+                view.requestRender();   // OCCT wants another frame (animation)
+            }
         }
     }
 
-    // Implemented in native-lib.cpp
-    private static native boolean nativeInit();
+    // Implemented in native-lib.cpp (all run on the drawing thread)
+    private static native boolean nativeInit(float density);
     private static native void nativeResize(int width, int height);
-    private static native void nativeRedraw();
+    private static native boolean nativeRedraw();
+    private static native void nativeTouchDown(int id, float x, float y);
+    private static native void nativeTouchMove(int id, float x, float y);
+    private static native void nativeTouchUp(int id);
+    private static native void nativeFitAll();
 }
