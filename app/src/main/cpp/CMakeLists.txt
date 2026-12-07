@@ -1,37 +1,45 @@
-# For more information about using CMake with Android Studio, read the
-# documentation: https://d.android.com/studio/projects/add-native-code.html.
-# For more examples on how to use CMake, see https://github.com/android/ndk-samples.
-
-# Sets the minimum CMake version required for this project.
 cmake_minimum_required(VERSION 3.22.1)
-
-# Declares the project name. The project name can be accessed via ${ PROJECT_NAME},
-# Since this is the top level CMakeLists.txt, the project name is also accessible
-# with ${CMAKE_PROJECT_NAME} (both CMake variables are in-sync within the top level
-# build script scope).
 project("cadviewer")
 
-# Creates and names a library, sets it as either STATIC
-# or SHARED, and provides the relative paths to its source code.
-# You can define multiple libraries, and CMake builds them for you.
-# Gradle automatically packages shared libraries with your APK.
-#
-# In this top level CMakeLists.txt, ${CMAKE_PROJECT_NAME} is used to define
-# the target library name; in the sub-module's CMakeLists.txt, ${PROJECT_NAME}
-# is preferred for the same purpose.
-#
-# In order to load a library into your app from Java/Kotlin, you must call
-# System.loadLibrary() and pass the name of the library defined here;
-# for GameActivity/NativeActivity derived applications, the same library name must be
-# used in the AndroidManifest.xml file.
+# ---------------------------------------------------------------
+# OCCT location: one folder per processor type (ABI)
+#   install/arm64-v8a  -> phones
+#   install/x86_64     -> emulator
+# ANDROID_ABI is filled in by Android Studio for each build.
+# ---------------------------------------------------------------
+set(OCCT_ROOT "D:/Personal/Code/occt-android/install/${ANDROID_ABI}")
+
+if(NOT EXISTS "${OCCT_ROOT}/lib/libTKernel.so")
+    message(FATAL_ERROR "OCCT not found for ${ANDROID_ABI} in ${OCCT_ROOT}")
+endif()
+
+# The 28 OCCT libraries the viewer needs (readers + meshing + viewer + dependencies)
+set(OCCT_LIBS
+        TKernel TKMath
+        TKG2d TKG3d TKGeomBase TKGeomAlgo TKBRep TKTopAlgo TKPrim TKBO TKShHealing TKHLR
+        TKMesh
+        TKCDF TKLCAF TKCAF TKVCAF TKXCAF
+        TKDE TKXSBase TKDESTEP TKRWMesh TKDEGLTF TKDEOBJ TKDEVRML
+        TKService TKV3d TKOpenGles
+)
+
+# Tell CMake about each prebuilt OCCT library
+foreach(lib ${OCCT_LIBS})
+    add_library(${lib} SHARED IMPORTED)
+    set_target_properties(${lib} PROPERTIES
+            IMPORTED_LOCATION "${OCCT_ROOT}/lib/lib${lib}.so")
+endforeach()
+
+# Our own C++ code (same as the template)
 add_library(${CMAKE_PROJECT_NAME} SHARED
-        # List C/C++ source files with relative paths to this CMakeLists.txt.
         native-lib.cpp)
 
-# Specifies libraries CMake should link to your target library. You
-# can link libraries from various origins, such as libraries defined in this
-# build script, prebuilt third-party libraries, or Android system libraries.
+# Where OCCT's header files (.hxx) are
+target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
+        "${OCCT_ROOT}/include/opencascade")
+
+# Link our code with OCCT and Android system libraries
 target_link_libraries(${CMAKE_PROJECT_NAME}
-        # List libraries link to the target library
+        ${OCCT_LIBS}
         android
         log)
