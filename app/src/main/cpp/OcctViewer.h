@@ -11,7 +11,7 @@ public:
     // Surface created: connect OCCT to the current OpenGL ES context.
     bool init();
 
-    // Surface size changed (first show, rotation).
+    // Surface size changed (first show, rotation, back from background).
     void resize(int width, int height);
 
     // Draw one frame.
@@ -21,4 +21,8 @@ private:
     Handle(V3d_Viewer)             myViewer;
     Handle(V3d_View)               myView;
     Handle(AIS_InteractiveContext) myContext;
+
+    // The EGL surface OCCT is currently drawing into (EGLSurface).
+    // Android replaces it on rotation / resume, so we compare and re-attach.
+    void* myEglSurface = nullptr;
 };

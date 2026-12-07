@@ -39,7 +39,7 @@ bool OcctViewer::init() {
         return false;
     }
 
-    // 2. Viewer already exists: the app came back with a new context (e.g. after rotation)
+    // 2. Viewer already exists: Android gave us a new OpenGL context
     if (!myViewer.IsNull()) {
         Handle(OpenGl_GraphicDriver) driver = Handle(OpenGl_GraphicDriver)::DownCast(myViewer->Driver());
         Handle(Aspect_NeutralWindow) window = Handle(Aspect_NeutralWindow)::DownCast(myView->Window());
@@ -49,6 +49,7 @@ bool OcctViewer::init() {
         }
         window->SetSize(width, height);
         myView->SetWindow(window, eglContext);
+        myEglSurface = eglSurface;
         return true;
     }
 
@@ -74,6 +75,7 @@ bool OcctViewer::init() {
 
     myView = myViewer->CreateView();
     myView->SetWindow(window, eglContext);
+    myEglSurface = eglSurface;
 
     // Background: vertical gradient, dark blue-grey (top) to light grey (bottom)
     myView->SetBgGradientColors(Quantity_Color(0.15, 0.20, 0.30, Quantity_TOC_RGB),
@@ -89,9 +91,19 @@ void OcctViewer::resize(int width, int height) {
         return;
     }
     Handle(Aspect_NeutralWindow) window = Handle(Aspect_NeutralWindow)::DownCast(myView->Window());
-    if (window->SetSize(width, height)) {
-        myView->MustBeResized();
+    window->SetSize(width, height);
+
+    // GLSurfaceView creates a NEW drawing surface when the size changes
+    // (rotation) or when the app returns from background. OCCT remembers the
+    // surface it was attached to, so re-attach the view to the new one.
+    EGLSurface currentSurface = eglGetCurrentSurface(EGL_DRAW);
+    if (currentSurface != EGL_NO_SURFACE && currentSurface != myEglSurface) {
+        myView->SetWindow(window, eglGetCurrentContext());
+        myEglSurface = currentSurface;
+        Message::SendInfo("OcctViewer: re-attached to new surface");
     }
+
+    myView->MustBeResized();
     myView->Invalidate();
 }
 
