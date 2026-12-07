@@ -7,6 +7,7 @@ android {
     compileSdk {
         version = release(37)
     }
+    ndkVersion = "28.2.13676358"                          // ADDED: same NDK that built OCCT
 
     defaultConfig {
         applicationId = "com.rahul.cadviewer"
@@ -19,7 +20,12 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags += "-std=c++17"
+                arguments += "-DANDROID_STL=c++_shared"   // ADDED: same C++ runtime as OCCT
             }
+        }
+
+        ndk {                                             // ADDED: only the two types we built
+            abiFilters += listOf("arm64-v8a", "x86_64")
         }
     }
 
