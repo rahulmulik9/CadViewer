@@ -1,7 +1,6 @@
 package com.rahul.cadviewer;
 
 import android.content.Context;
-import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
 import android.util.AttributeSet;
 
@@ -9,8 +8,7 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 /**
- * The 3D drawing area. For now it only fills the screen with a colour,
- * to prove OpenGL ES works. In step 4.2 OCCT's viewer will draw here instead.
+ * The 3D drawing area. OCCT's viewer (C++) draws into it.
  */
 public class OcctView extends GLSurfaceView {
 
@@ -27,22 +25,27 @@ public class OcctView extends GLSurfaceView {
         setRenderMode(RENDERMODE_WHEN_DIRTY);     // redraw only when needed
     }
 
-    /** Called by Android on a separate drawing thread. */
+    /** Called by Android on the drawing thread; forwards everything to C++. */
     private static class OcctRenderer implements GLSurfaceView.Renderer {
 
         @Override
         public void onSurfaceCreated(GL10 unused, EGLConfig config) {
-            GLES20.glClearColor(0.20f, 0.30f, 0.40f, 1.0f);  // blue-grey background
+            nativeInit();
         }
 
         @Override
         public void onSurfaceChanged(GL10 unused, int width, int height) {
-            GLES20.glViewport(0, 0, width, height);
+            nativeResize(width, height);
         }
 
         @Override
         public void onDrawFrame(GL10 unused) {
-            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+            nativeRedraw();
         }
     }
+
+    // Implemented in native-lib.cpp
+    private static native boolean nativeInit();
+    private static native void nativeResize(int width, int height);
+    private static native void nativeRedraw();
 }
