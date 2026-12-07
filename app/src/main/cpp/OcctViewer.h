@@ -18,6 +18,9 @@ public:
     void redraw();
 
 private:
+    // Step 4.3 test: show a 10 x 20 x 30 box (removed later when files load).
+    void showTestBox();
+
     Handle(V3d_Viewer)             myViewer;
     Handle(V3d_View)               myView;
     Handle(AIS_InteractiveContext) myContext;

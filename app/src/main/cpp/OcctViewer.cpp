@@ -1,6 +1,8 @@
 #include "OcctViewer.h"
 
+#include <AIS_Shape.hxx>
 #include <Aspect_NeutralWindow.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
 #include <Message.hxx>
 #include <Message_Messenger.hxx>
 #include <Message_PrinterSystemLog.hxx>
@@ -82,8 +84,28 @@ bool OcctViewer::init() {
                                 Quantity_Color(0.75, 0.78, 0.82, Quantity_TOC_RGB),
                                 Aspect_GradientFillMethod_Vertical);
 
+    // Step 4.3 test object
+    showTestBox();
+
     Message::SendInfo("OcctViewer: initialized");
     return true;
+}
+
+void OcctViewer::showTestBox() {
+    // 1. Geometry: a 10 x 20 x 30 box (same as the step 3.4 test)
+    TopoDS_Shape box = BRepPrimAPI_MakeBox(10.0, 20.0, 30.0).Shape();
+
+    // 2. Presentation: how it looks on screen
+    Handle(AIS_Shape) shape = new AIS_Shape(box);
+    shape->SetColor(Quantity_Color(0.30, 0.55, 0.85, Quantity_TOC_RGB));  // steel blue
+    shape->Attributes()->SetFaceBoundaryDraw(true);                        // dark edges on faces
+
+    // 3. Show it shaded (not wireframe), no selection, no immediate redraw
+    myContext->Display(shape, AIS_Shaded, -1, false);
+
+    // 4. Camera: isometric view from front-right-top, zoomed to fit with 10% margin
+    myView->SetProj(V3d_XposYnegZpos);
+    myView->FitAll(0.1, false);
 }
 
 void OcctViewer::resize(int width, int height) {
