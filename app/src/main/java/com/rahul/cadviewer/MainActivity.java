@@ -36,8 +36,8 @@ public class MainActivity extends AppCompatActivity {
         // Show OCCT version + box volume (from native-lib.cpp)
         binding.sampleText.setText(stringFromJNI());
 
-        // "Open" button -> file picker. "*/*" because phones do not agree on a
-        // type for STEP files; we check the extension ourselves.
+        // "Open" button -> file picker. "*/*" because phones do not agree on
+        // types for CAD files; we check the extension ourselves.
         binding.openButton.setOnClickListener(v -> openFileLauncher.launch(new String[]{"*/*"}));
     }
 
@@ -46,9 +46,10 @@ public class MainActivity extends AppCompatActivity {
             return;   // user pressed Back in the picker
         }
         String name = getFileName(uri);
-        String lower = name.toLowerCase();
-        if (!lower.endsWith(".step") && !lower.endsWith(".stp")) {
-            Toast.makeText(this, "Please pick a STEP file (.step / .stp)", Toast.LENGTH_LONG).show();
+        if (!isSupported(name)) {
+            Toast.makeText(this,
+                    "Supported files: STEP, glTF/GLB, OBJ, WRL",
+                    Toast.LENGTH_LONG).show();
             return;
         }
 
@@ -61,6 +62,24 @@ public class MainActivity extends AppCompatActivity {
                 Toast.makeText(this, error, Toast.LENGTH_LONG).show();
             }
         });
+    }
+
+    /** File types the viewer can open (checked by extension). */
+    private static final String[] SUPPORTED_EXTENSIONS = {
+            ".step", ".stp",     // STEP
+            ".glb", ".gltf",     // glTF
+            ".obj",              // OBJ
+            ".wrl", ".vrml"      // VRML
+    };
+
+    private static boolean isSupported(String fileName) {
+        String lower = fileName.toLowerCase();
+        for (String ext : SUPPORTED_EXTENSIONS) {
+            if (lower.endsWith(ext)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Spinner + disabled button while a file is loading. */

@@ -8,6 +8,9 @@
 #include <Message_PrinterSystemLog.hxx>
 #include <OpenGl_GraphicDriver.hxx>
 #include <Quantity_Color.hxx>
+#include <RWGltf_CafReader.hxx>
+#include <RWObj_CafReader.hxx>
+#include <VrmlAPI_CafReader.hxx>
 #include <STEPCAFControl_Reader.hxx>
 #include <XCAFApp_Application.hxx>
 #include <XCAFDoc_DocumentTool.hxx>
@@ -194,6 +197,15 @@ std::string OcctViewer::loadFile(const std::string& path) {
     if (ext == "step" || ext == "stp") {
         return loadStep(path);
     }
+    if (ext == "glb" || ext == "gltf") {
+        return loadMesh(path, new RWGltf_CafReader(), "glTF");
+    }
+    if (ext == "obj") {
+        return loadMesh(path, new RWObj_CafReader(), "OBJ");
+    }
+    if (ext == "wrl" || ext == "vrml") {
+        return loadMesh(path, new VrmlAPI_CafReader(), "VRML");
+    }
     return "Unsupported file type: ." + ext;
 }
 
@@ -220,13 +232,41 @@ std::string OcctViewer::loadStep(const std::string& path) {
         return "STEP file contains no shapes that can be shown";
     }
 
-    // 3. Show it
-    showDocument(doc);
+    // 3. Show it (with face outlines: CAD faces are meaningful)
+    showDocument(doc, true);
     Message::SendInfo("OcctViewer: STEP loaded");
     return "";
 }
 
-void OcctViewer::showDocument(const Handle(TDocStd_Document)& doc) {
+std::string OcctViewer::loadMesh(const std::string& path,
+                                 const Handle(RWMesh_CafReader)& reader,
+                                 const char* formatName) {
+    Message::SendInfo(TCollection_AsciiString("OcctViewer: reading ") + formatName + " " + path.c_str());
+
+    // 1. New empty XCAF document
+    Handle(XCAFApp_Application) app = XCAFApp_Application::GetApplication();
+    Handle(TDocStd_Document) doc;
+    app->NewDocument("BinXCAF", doc);
+
+    // 2. Convert into OCCT's usual convention: millimetres, Z up.
+    //    (glTF is metres + Y up; each reader already knows its file convention.)
+    reader->SetDocument(doc);
+    reader->SetSystemLengthUnit(0.001);                          // 1 unit = 1 mm
+    reader->SetSystemCoordinateSystem(RWMesh_CoordinateSystem_Zup);
+    reader->SetFillIncompleteDocument(true);                     // show what could be read
+
+    if (!reader->Perform(path.c_str(), Message_ProgressRange())) {
+        app->Close(doc);
+        return std::string("Cannot read ") + formatName + " file (damaged or unsupported content)";
+    }
+
+    // 3. Show it (no face outlines: mesh "faces" are just triangle groups)
+    showDocument(doc, false);
+    Message::SendInfo(TCollection_AsciiString("OcctViewer: ") + formatName + " loaded");
+    return "";
+}
+
+void OcctViewer::showDocument(const Handle(TDocStd_Document)& doc, bool showEdges) {
     // Remove the previous model (or the test box) and free its document
     myContext->RemoveAll(false);
     if (!myDoc.IsNull()) {
@@ -243,7 +283,7 @@ void OcctViewer::showDocument(const Handle(TDocStd_Document)& doc) {
 
     for (const TDF_Label& label : freeShapes) {
         Handle(XCAFPrs_AISObject) object = new XCAFPrs_AISObject(label);
-        object->Attributes()->SetFaceBoundaryDraw(true);   // dark edges, like the test box
+        object->Attributes()->SetFaceBoundaryDraw(showEdges);
         myContext->Display(object, AIS_Shaded, -1, false);
     }
 

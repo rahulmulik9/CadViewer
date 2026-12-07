@@ -4,6 +4,7 @@
 
 #include <AIS_InteractiveContext.hxx>
 #include <AIS_ViewController.hxx>
+#include <RWMesh_CafReader.hxx>
 #include <TDocStd_Document.hxx>
 #include <V3d_View.hxx>
 #include <V3d_Viewer.hxx>
@@ -40,11 +41,15 @@ private:
     // Step 4.3 test: show a 10 x 20 x 30 box (removed later when files load).
     void showTestBox();
 
-    // Readers (step 4.5: STEP; step 4.6 adds glTF/GLB, OBJ, WRL)
-    std::string loadStep(const std::string& path);
+    // Readers
+    std::string loadStep(const std::string& path);                 // STEP (exact CAD geometry)
+    std::string loadMesh(const std::string& path,                  // glTF/GLB, OBJ, WRL (triangles)
+                         const Handle(RWMesh_CafReader)& reader,
+                         const char* formatName);
 
-    // Replace whatever is shown with the shapes of an XCAF document
-    void showDocument(const Handle(TDocStd_Document)& doc);
+    // Replace whatever is shown with the shapes of an XCAF document.
+    // showEdges: draw face outlines (useful for CAD, noisy for meshes).
+    void showDocument(const Handle(TDocStd_Document)& doc, bool showEdges);
 
     Handle(V3d_Viewer)             myViewer;
     Handle(V3d_View)               myView;
